@@ -149,7 +149,7 @@ func (w *waitingPod) Allow(pluginName string) {
 }
 
 // Reject declares the waiting pod unschedulable.
-func (w *waitingPod) Reject(pluginName, msg string) {
+func (w *waitingPod) Reject(pluginName, msg string) bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	for _, timer := range w.pendingPlugins {
@@ -160,6 +160,27 @@ func (w *waitingPod) Reject(pluginName, msg string) {
 	// If there is no receiver, it's a no-op (default case).
 	select {
 	case w.s <- fwk.NewStatus(fwk.Unschedulable, msg).WithPlugin(pluginName):
+		return true
 	default:
+		return false
+	}
+}
+
+// Preempt declares the waiting pod is preempted. Compared to reject it does not mark the pod as unschedulable,
+// allowing it to be rescheduled.
+func (w *waitingPod) Preempt(pluginName, msg string) bool {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	for _, timer := range w.pendingPlugins {
+		timer.Stop()
+	}
+
+	// The select clause works as a non-blocking send.
+	// If there is no receiver, it's a no-op (default case).
+	select {
+	case w.s <- fwk.NewStatus(fwk.Error, msg).WithPlugin(pluginName):
+		return true
+	default:
+		return false
 	}
 }
