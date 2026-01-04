@@ -174,10 +174,17 @@ func CreateStackedEtcdStaticPodManifestFile(client clientset.Interface, manifest
 	}
 
 	// Wait for the etcd pod to start before attempting to promote the learner
+	// If the pod never starts, we should remove the added learner member from the cluster
 	fmt.Printf("[etcd] Waiting for the etcd pod to start on node %q\n", nodeName)
 	waiter := apiclient.NewKubeWaiter(client, kubeadmapi.GetActiveTimeouts().ControlPlaneComponentHealthCheck.Duration, os.Stdout)
 	if err := waiter.WaitForStaticPodRunning(nodeName, kubeadmconstants.Etcd); err != nil {
-		return errors.Wrap(err, "failed to start etcd pod")
+		klog.V(1).Infof("[etcd] The etcd pod did not start successfully, removing the learner member %s", etcdPeerAddress)
+		if removeErr := etcdClient.RemoveMemberByPeerURL(etcdPeerAddress); removeErr != nil {
+			klog.Warningf("[etcd] Failed to remove the learner member: %v", removeErr)
+		} else {
+			klog.V(1).Infof("[etcd] The learner member %s was removed successfully", etcdPeerAddress)
+		}
+		return errors.Wrap(err, "failed to start the etcd pod")
 	}
 
 	learnerID, err := etcdClient.GetMemberID(etcdPeerAddress)

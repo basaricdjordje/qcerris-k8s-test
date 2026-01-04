@@ -61,6 +61,7 @@ type ClusterInterrogator interface {
 	MemberPromote(learnerID uint64) error
 	GetMemberID(peerURL string) (uint64, error)
 	RemoveMember(id uint64) ([]Member, error)
+	RemoveMemberByPeerURL(peerURL string) error
 }
 
 type etcdClient interface {
@@ -411,6 +412,26 @@ func (c *Client) RemoveMember(id uint64) ([]Member, error) {
 	}
 
 	return ret, nil
+}
+
+// RemoveMemberByPeerURL removes a member from the etcd cluster by its peer URL.
+func (c *Client) RemoveMemberByPeerURL(peerURL string) error {
+	id, err := c.GetMemberID(peerURL)
+	if err != nil {
+		if errors.Is(ErrNoMemberIDForPeerURL, err) {
+			klog.V(5).Infof("[etcd] Member was already removed, because no member id exists for peer %s", peerURL)
+			return nil
+		}
+		return err
+	}
+
+	klog.V(1).Infof("[etcd] Removing member: %s, id: %d", peerURL, id)
+	_, err = c.RemoveMember(id)
+	if err != nil {
+		return err
+	}
+	klog.V(1).Infof("[etcd] Removed member %s successfully", peerURL)
+	return nil
 }
 
 // AddMember adds a new member into the etcd cluster

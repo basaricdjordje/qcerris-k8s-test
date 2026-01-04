@@ -90,7 +90,7 @@ type Waiter interface {
 	WaitForStaticPodHashChange(nodeName, component, previousHash string) error
 	// WaitForStaticPodControlPlaneHashes fetches sha256 hashes for the control plane static pods
 	WaitForStaticPodControlPlaneHashes(nodeName string) (map[string]string, error)
-	// WaitForStaticPodRunning waits for a static pod to be in Running phase
+	// WaitForStaticPodRunning waits for a static pod to be in a Running phase
 	WaitForStaticPodRunning(nodeName string, component string) error
 	// WaitForKubelet blocks until the kubelet /healthz endpoint returns 'ok'
 	WaitForKubelet(healthzAddress string, healthzPort int32) error
@@ -497,7 +497,7 @@ func (w *KubeWaiter) WaitForStaticPodHashChange(nodeName, component, previousHas
 	return errors.Wrapf(err, "static Pod hash for component %s on Node %s did not change after %v", component, nodeName, w.timeout)
 }
 
-// WaitForStaticPodRunning waits for a static pod to be in Running phase.
+// WaitForStaticPodRunning waits for a static pod to be in a Running phase.
 func (w *KubeWaiter) WaitForStaticPodRunning(nodeName string, component string) error {
 	staticPodName := fmt.Sprintf("%s-%s", component, nodeName)
 	klog.V(1).Infof("Waiting for static pod %q to be running", staticPodName)
@@ -515,20 +515,18 @@ func (w *KubeWaiter) WaitForStaticPodRunning(nodeName string, component string) 
 				return false, nil
 			}
 
-			// Check if the pod is in Running phase
-			if pod.Status.Phase == v1.PodRunning {
-				klog.V(1).Infof("Static pod %q is running", staticPodName)
-				return true, nil
+			if pod.Status.Phase != v1.PodRunning {
+				lastError = errors.Errorf("static pod %q is not yet in Running phase, current phase is %q", staticPodName, pod.Status.Phase)
+				klog.V(5).Infof("Static pod %q is in phase %q, waiting for Running phase", staticPodName, pod.Status.Phase)
+				return false, nil
 			}
-			klog.V(5).Infof("Static pod %q is in phase %q, waiting for Running", staticPodName, pod.Status.Phase)
-			return false, nil
+
+			klog.V(1).Infof("Static pod %q is in Running phase", staticPodName)
+			return true, nil
 		})
 
 	if err != nil {
-		if lastError != nil {
-			return errors.Wrapf(lastError, "failed to wait for static pod %q to be running", staticPodName)
-		}
-		return errors.Wrapf(err, "timeout waiting for static pod %q to be running", staticPodName)
+		return errors.Wrapf(lastError, "timeout waiting for static pod %q to be running", staticPodName)
 	}
 
 	return nil
