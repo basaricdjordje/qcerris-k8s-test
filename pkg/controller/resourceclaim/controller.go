@@ -243,20 +243,20 @@ func (ec *Controller) enqueueResourceClaimTemplate(logger klog.Logger, obj inter
 	template, ok := obj.(*resourceapi.ResourceClaimTemplate)
 	if !ok {
 		// Not a template,return
-		logger.Error(nil, "enqueueResourceClaimTemplate called for unexpected object", "type", fmt.Sprintf("%T", obj))
+		runtime.HandleErrorWithLogger(logger, nil, "enqueueResourceClaimTemplate called for unexpected object", "type", fmt.Sprintf("%T", obj))
 		return
 	}
 
-	logger.V(6).Info("template add or updated", "template-namespace", template.Namespace, "template-name", template.Name)
+	logger.V(6).Info("template added or updated", "resourceClaimTemplate", klog.KObj(template))
 
 	//enqueue all pods with this template name
 	objects, err := ec.podIndexer.ByIndex(podResourceClaimTemplateIndexKey, fmt.Sprintf("%s/%s", template.Namespace, template.Name))
 	if err != nil {
-		logger.Error(err, "unable to list pods for claim template", "template-namespace", template.Namespace, "template-name", template.Name)
+		runtime.HandleErrorWithLogger(logger, err, "unable to list pods for claim template", "resourceClaimTemplate", klog.KObj(template))
 		return
 	}
 	if len(objects) == 0 {
-		logger.V(6).Info("unrelated to any known pod", "template-namespace", template.Namespace, "template-name", template.Name)
+		logger.V(6).Info("unrelated to any known pod", "resourceClaimTemplate", klog.KObj(template))
 		return
 	}
 
@@ -264,10 +264,14 @@ func (ec *Controller) enqueueResourceClaimTemplate(logger klog.Logger, obj inter
 		pod, ok1 := object.(*v1.Pod)
 		if !ok1 {
 			// Not a pod?!
-			logger.Error(nil, "enqueueResourceClaimTemplate called for unexpected object", "type", fmt.Sprintf("%T", obj))
+			runtime.HandleErrorWithLogger(logger, nil, "enqueueResourceClaimTemplate called for unexpected object", "type", fmt.Sprintf("%T", obj))
 			return
 		}
-		logger.V(4).Info("some pods are being enqueued due to this template add/update", "template-namespace", template.Namespace, "template-name", template.Name, "pod-namespace", pod.Namespace, "pod-name", pod.Name)
+		logger.V(4).Info(
+			"some pods are being enqueued due to this template add/update",
+			"resourceClaimTemplate", klog.KObj(template),
+			"pod", klog.KObj(pod),
+		)
 		ec.enqueuePod(logger, object, false)
 	}
 

@@ -540,7 +540,6 @@ func TestResourceClaimTemplateEventHandler(t *testing.T) {
 				diff.Diff(expectedKeys, actualKeys)
 		}
 
-		// check queue len
 		g.Eventually(ec.queue.Len).
 			WithTimeout(5*time.Second).
 			Should(gomega.Equal(len(expectedKeys)), lenDiffMessage)
@@ -548,16 +547,13 @@ func TestResourceClaimTemplateEventHandler(t *testing.T) {
 			WithTimeout(1*time.Second).
 			Should(gomega.Equal(len(expectedKeys)), lenDiffMessage)
 
-		// check indexer len
 		g.Eventually(len(ec.podIndexer.ListIndexFuncValues(podResourceClaimTemplateIndexKey))).
 			WithTimeout(5 * time.Second).
 			Should(gomega.Equal(len(expectedIndexerKeys)))
-
 		g.Consistently(len(ec.podIndexer.ListIndexFuncValues(podResourceClaimTemplateIndexKey))).
 			WithTimeout(1 * time.Second).
 			Should(gomega.Equal(len(expectedIndexerKeys)))
 
-		// check queue values equals to expectedKeys
 		for _, expected := range expectedKeys {
 			actual, shuttingDown := ec.queue.Get()
 			g.Expect(shuttingDown).To(gomega.BeFalseBecause("workqueue is unexpectedly shutting down"))
@@ -566,7 +562,6 @@ func TestResourceClaimTemplateEventHandler(t *testing.T) {
 			ec.queue.Done(actual)
 		}
 
-		// check indexer values equals to expectedIndexerKeys
 		for _, src := range expectedIndexerKeys {
 			objects, err := ec.podIndexer.ByIndex(podResourceClaimTemplateIndexKey, src)
 			g.Expect(err).NotTo(gomega.HaveOccurred(), "should not error when getting objects by index for key %s", src)
@@ -595,7 +590,7 @@ func TestResourceClaimTemplateEventHandler(t *testing.T) {
 		}
 	}
 
-	var TmpNamespace string = "tmp"
+	tmpNamespace := "tmp"
 
 	expectQueue(tCtx, []string{}, []string{})
 
@@ -603,35 +598,35 @@ func TestResourceClaimTemplateEventHandler(t *testing.T) {
 	// - testPodWithResource in the my-namespace namespace
 	// - fake-1 in the tmp namespace
 	_, err = podClient.Create(tCtx, testPodWithResource, metav1.CreateOptions{})
-	_, err = podTmpClient.Create(tCtx, makePod("fake-1", TmpNamespace, "uidpod2", *makePodResourceClaim(podResourceClaimName, templateName)), metav1.CreateOptions{})
+	_, err = podTmpClient.Create(tCtx, makePod("fake-1", tmpNamespace, "uidpod2", *makePodResourceClaim(podResourceClaimName, templateName)), metav1.CreateOptions{})
 	ktesting.Step(tCtx, "create pod", func(tCtx ktesting.TContext) {
 		tCtx.ExpectNoError(err)
-		expectQueue(tCtx, []string{testPodKey, podKeyPrefix + TmpNamespace + "/" + "fake-1"}, []string{testNamespace + "/" + templateName, TmpNamespace + "/" + templateName})
+		expectQueue(tCtx, []string{testPodKey, podKeyPrefix + tmpNamespace + "/" + "fake-1"}, []string{testNamespace + "/" + templateName, tmpNamespace + "/" + templateName})
 	})
 
-	//The item  has been forgotten and marked as done in the workqueue,so queue is nil
+	// The item  has been forgotten and marked as done in the workqueue,so queue is nil
 	ktesting.Step(tCtx, "expect queue is nil", func(tCtx ktesting.TContext) {
-		expectQueue(tCtx, []string{}, []string{testNamespace + "/" + templateName, TmpNamespace + "/" + templateName})
+		expectQueue(tCtx, []string{}, []string{testNamespace + "/" + templateName, tmpNamespace + "/" + templateName})
 	})
 
-	// after create claim template,queue should have test pod key
+	// After create claim template,queue should have test pod key
 	_, err = claimTemplateClient.Create(tCtx, template, metav1.CreateOptions{})
 	ktesting.Step(tCtx, "create claim template after pod backoff", func(tCtx ktesting.TContext) {
 		tCtx.ExpectNoError(err)
-		expectQueue(tCtx, []string{testPodKey}, []string{testNamespace + "/" + templateName, TmpNamespace + "/" + templateName})
+		expectQueue(tCtx, []string{testPodKey}, []string{testNamespace + "/" + templateName, tmpNamespace + "/" + templateName})
 	})
 
-	//The item  has been forgotten and marked as done in the workqueue,so queue is nil
+	// The item  has been forgotten and marked as done in the workqueue,so queue is nil
 	ktesting.Step(tCtx, "expect queue is nil", func(tCtx ktesting.TContext) {
-		expectQueue(tCtx, []string{}, []string{testNamespace + "/" + templateName, TmpNamespace + "/" + templateName})
+		expectQueue(tCtx, []string{}, []string{testNamespace + "/" + templateName, tmpNamespace + "/" + templateName})
 	})
 
-	// after create other namespace claim template,queue should have
+	// After create tmp namespace claim template,queue should have fake pod key
 	TmpNamespaceTemplate := makeTemplate(templateName, "tmp", className, nil)
 	_, err = claimTemplateTmpClient.Create(tCtx, TmpNamespaceTemplate, metav1.CreateOptions{})
 	ktesting.Step(tCtx, "create  claim template in tmp namespace after  pod backoff in test namespace", func(tCtx ktesting.TContext) {
 		tCtx.ExpectNoError(err)
-		expectQueue(tCtx, []string{podKeyPrefix + TmpNamespace + "/" + "fake-1"}, []string{testNamespace + "/" + templateName, TmpNamespace + "/" + templateName})
+		expectQueue(tCtx, []string{podKeyPrefix + tmpNamespace + "/" + "fake-1"}, []string{testNamespace + "/" + templateName, tmpNamespace + "/" + templateName})
 	})
 
 }
