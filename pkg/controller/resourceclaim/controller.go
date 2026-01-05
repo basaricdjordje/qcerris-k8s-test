@@ -249,7 +249,7 @@ func (ec *Controller) enqueueResourceClaimTemplate(logger klog.Logger, obj inter
 
 	logger.V(6).Info("template added or updated", "resourceClaimTemplate", klog.KObj(template))
 
-	//enqueue all pods with this template name
+	// Enqueue all pods with this template name
 	objects, err := ec.podIndexer.ByIndex(podResourceClaimTemplateIndexKey, fmt.Sprintf("%s/%s", template.Namespace, template.Name))
 	if err != nil {
 		runtime.HandleErrorWithLogger(logger, err, "unable to list pods for claim template", "resourceClaimTemplate", klog.KObj(template))
